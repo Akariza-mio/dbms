@@ -1,6 +1,7 @@
 #include "execution/executor.hpp"
 #include "storage/table_file.hpp"
 #include "storage/b_plus_tree.hpp"
+#include <algorithm>
 #include <system_error>
 #include <utility>
 #include <set>
@@ -973,6 +974,10 @@ namespace minidb {
         TableFile table_file{data_path};
         //open B+ tree index if primary key exists
         const std::optional<std::size_t> pk_id = table.get_pk_id();
+        const auto pk_assignment = std::find_if(assignments.begin(),assignments.end(),
+            [pk_id](const parsedAssignment& assignment){
+                return pk_id.has_value() && assignment.column_id == pk_id.value();
+            });
         std::optional<BPlusTree> index;
         if(pk_id.has_value()){
             //construct B+ tree
@@ -1016,6 +1021,10 @@ namespace minidb {
                 conditions,
                 command.logical_operators)){
                 continue;
+            }
+            if(pk_assignment != assignments.end() &&
+                entry.row.get_value(pk_assignment->column_id) == pk_assignment->value){
+                throw ExecutionError("Cannot update primary key to its existing value: " + pk_assignment->value.to_string());
             }
             //new rows
             updating_rows.push_back({entry.offset,entry.row,apply_assignments(entry.row,assignments)});
